@@ -1,0 +1,54 @@
+{
+  "name": "Lead workflow failure alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "51d4ae1b-f8f9-4c10-8269-1fec882b1038",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#new-leads"
+        },
+        "text": "=:warning: A website lead was NOT fully processed. Step: {{ $json.execution.lastNodeExecuted }}. Error: {{ String($json.execution.error.message).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').slice(0,200) }}. Check n8n execution {{ $json.execution.id }}.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "598eacb8-fa1b-4b81-bc19-9d7bfa4c89be",
+      "name": "Alert Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
