@@ -1,0 +1,118 @@
+{
+  "name": "Post to my LinkedIn profile",
+  "nodes": [
+    {
+      "id": "7a5edb6d-ef0a-4c81-a698-66ede8d16223",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d4f0e204-9445-4de1-978c-8b3f257b7034",
+      "name": "Your post",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "70d4a73b-d09d-4061-848a-4842bcadf3da",
+              "name": "message",
+              "value": "Hello from n8n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8ad1daa5-3ed3-43b9-a3f2-c7cb998a2395",
+      "name": "Who am I",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.linkedin.com/v2/userinfo",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "options": {}
+      }
+    },
+    {
+      "id": "fa3277a9-8e69-4f26-9de8-d55a4ebb3c69",
+      "name": "Post to my profile",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "authentication": "standard",
+        "resource": "post",
+        "operation": "create",
+        "postAs": "person",
+        "person": "={{ $json.sub }}",
+        "text": "={{ $('Your post').first().json.message }}",
+        "shareMediaCategory": "NONE",
+        "additionalFields": {
+          "visibility": "CONNECTIONS"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Your post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your post": {
+      "main": [
+        [
+          {
+            "node": "Who am I",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who am I": {
+      "main": [
+        [
+          {
+            "node": "Post to my profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

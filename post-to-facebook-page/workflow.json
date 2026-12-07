@@ -1,0 +1,159 @@
+{
+  "name": "Post to a Facebook Page",
+  "nodes": [
+    {
+      "id": "bd105e2a-268a-4c7c-98f1-c25cfdd16933",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "dd987492-db44-41e6-9b11-838c2b9b565e",
+      "name": "Your post",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d69476db-ddbc-482d-ae5a-8d92fae57651",
+              "name": "page_name",
+              "value": "YOUR PAGE NAME",
+              "type": "string"
+            },
+            {
+              "id": "730c813f-d9c1-41a7-9617-33e885202f25",
+              "name": "message",
+              "value": "Hello from n8n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "01f1e7c5-a798-4e04-9324-e93e91a36cc0",
+      "name": "Get my Pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "https://graph.facebook.com/v25.0/me/accounts?fields=id,name,access_token",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApiOAuth2Api",
+        "options": {}
+      }
+    },
+    {
+      "id": "982f0294-504d-4edc-99aa-e38663ece816",
+      "name": "Pick the Page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const want = $('Your post').first().json.page_name;\nconst page = ($json.data || []).find(p => p.name === want);\nif (!page) throw new Error(`No Page named \"${want}\" on this connection`);\nreturn [{ json: { id: page.id, token: page.access_token } }];"
+      }
+    },
+    {
+      "id": "4101dd37-8b61-4a34-a866-1202e5b92816",
+      "name": "Post to the Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v25.0/{{ $json.id }}/feed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{ $('Your post').first().json.message }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Your post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your post": {
+      "main": [
+        [
+          {
+            "node": "Get my Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get my Pages": {
+      "main": [
+        [
+          {
+            "node": "Pick the Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the Page": {
+      "main": [
+        [
+          {
+            "node": "Post to the Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}
