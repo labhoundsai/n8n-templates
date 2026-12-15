@@ -1,5 +1,6 @@
 # Post to a Facebook Page (n8n)
 Tested Dec 8, 2026 on n8n 3.4.4 (self-hosted). One text post, run by hand.
+Full write-up with screenshots: https://labhounds.com/n8n-post-to-facebook-page/
 
 1. Create a Meta app with pages_show_list, pages_read_engagement and pages_manage_posts, and **publish the app**. While it was unpublished, our posts were hidden from the public.
 2. In n8n create a "Facebook Graph OAuth2 API" credential with those three as custom scopes.

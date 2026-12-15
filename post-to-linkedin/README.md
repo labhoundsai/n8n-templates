@@ -1,5 +1,6 @@
 # Post to your LinkedIn profile (n8n)
 Tested Dec 8, 2026 on n8n 3.4.4 (self-hosted). One text post to a personal profile, connections only, run by hand.
+Full write-up with screenshots: https://labhounds.com/n8n-post-to-linkedin/
 
 1. Create a LinkedIn developer app with "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect".
 2. In n8n create a "LinkedIn OAuth2 API" credential with Organization Support off and Legacy off.
