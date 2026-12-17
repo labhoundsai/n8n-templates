@@ -1,4 +1,7 @@
 # Post to a Facebook Page (n8n)
+
+![n8n run of the Facebook Page template: all five steps succeeded](workflow-run.png)
+
 Tested Dec 8, 2026 on n8n 3.4.4 (self-hosted). One text post, run by hand.
 Full write-up with screenshots: https://labhounds.com/n8n-post-to-facebook-page/
 

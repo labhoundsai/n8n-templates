@@ -1,5 +1,7 @@
 # Form lead to HubSpot and Slack (n8n)
 
+![n8n run of the form lead workflow: the lead is checked, saved to HubSpot and posted to Slack successfully](workflow-run.png)
+
 A form posts a lead to an n8n webhook. The workflow drops obvious spam, validates the fields, creates or updates a HubSpot contact, saves the enquiry as a note and posts it to Slack. A second workflow alerts Slack when a run fails.
 
 Last tested December 8, 2026: n8n 3.4.4 (self-hosted), HubSpot free CRM, Slack free. Test data was sent with curl.
