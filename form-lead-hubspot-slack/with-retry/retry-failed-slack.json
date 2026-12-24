@@ -1,0 +1,680 @@
+{
+  "name": "Resend failed Slack messages",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0001",
+      "name": "Run once: create the table",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "slack_retry_queue",
+        "columns": {
+          "column": [
+            {
+              "name": "hubspot_contact_id",
+              "type": "string"
+            },
+            {
+              "name": "slack_text",
+              "type": "string"
+            },
+            {
+              "name": "slack_status",
+              "type": "string"
+            },
+            {
+              "name": "slack_error",
+              "type": "string"
+            },
+            {
+              "name": "attempts",
+              "type": "number"
+            },
+            {
+              "name": "unclear_resends",
+              "type": "number"
+            },
+            {
+              "name": "sent_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0002",
+      "name": "Create retry table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0003",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slack_status",
+              "condition": "eq",
+              "keyValue": "failed"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 20
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0004",
+      "name": "Get failed messages",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "slack_status",
+              "condition": "eq",
+              "keyValue": "failed"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slack_status": "sending"
+          }
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0005",
+      "name": "Claim it (status: sending)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#new-leads"
+        },
+        "text": "={{ $json.unclear_resends ? 'Possible duplicate: ' : 'Delayed: ' }}{{ $json.slack_text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0006",
+      "name": "Post in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        660,
+        560
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Claim it (status: sending)').item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slack_status": "sent",
+            "slack_error": "",
+            "slack_text": "",
+            "sent_at": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0007",
+      "name": "Mark as sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Claim it (status: sending)').item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slack_status": "={{ $json.unclear && $('Claim it (status: sending)').item.json.unclear_resends >= 1 ? 'check' : 'failed' }}",
+            "attempts": "={{ $('Claim it (status: sending)').item.json.attempts + 1 }}",
+            "slack_error": "={{ $json.slack_error }}",
+            "unclear_resends": "={{ $('Claim it (status: sending)').item.json.unclear_resends + ($json.unclear ? 1 : 0) }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0008",
+      "name": "Back in the queue",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.attempts }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0009",
+      "name": "First retry failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=Slack is failing: {{ $input.all().length }} website lead message(s) waiting",
+        "emailFormat": "text",
+        "text": "=These leads are saved in HubSpot, but their Slack messages failed twice. They stay in the queue and are tried again every 15 minutes.\n\n{{ $input.all().map(i => 'HubSpot contact ID ' + i.json.hubspot_contact_id + ': ' + i.json.slack_error).join('\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e4a9b1d6-3f74-4d9a-8b77-2c7d9ebf0002",
+      "name": "Email: Slack is still failing",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        640
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slack_status",
+              "condition": "eq",
+              "keyValue": "sending"
+            },
+            {
+              "keyName": "updatedAt",
+              "condition": "lt",
+              "keyValue": "={{ $now.minus({ minutes: 14 }).toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000a",
+      "name": "Find interrupted messages",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "slack_status",
+              "condition": "eq",
+              "keyValue": "sending"
+            },
+            {
+              "keyName": "updatedAt",
+              "condition": "lt",
+              "keyValue": "={{ $now.minus({ minutes: 14 }).toISO() }}"
+            },
+            {
+              "keyName": "unclear_resends",
+              "condition": "gte",
+              "keyValue": "={{ 1 }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slack_status": "check",
+            "slack_error": "Stopped while sending, twice. It may or may not be in Slack."
+          }
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000b",
+      "name": "Mark for a person to check",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=Please check {{ $input.all().length }} website lead message(s) in Slack",
+        "emailFormat": "text",
+        "text": "=n8n could not tell whether Slack got these messages. Each was already sent again once, so they are not sent a third time. Please check them by hand.\n\n{{ $input.all().map(i => 'HubSpot contact ID ' + i.json.hubspot_contact_id + ': ' + i.json.slack_error).join('\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e4a9b1d6-3f74-4d9a-8b77-2c7d9ebf0003",
+      "name": "Email: check these leads",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        340
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "slack_status",
+              "condition": "eq",
+              "keyValue": "sending"
+            },
+            {
+              "keyName": "updatedAt",
+              "condition": "lt",
+              "keyValue": "={{ $now.minus({ minutes: 14 }).toISO() }}"
+            },
+            {
+              "keyName": "unclear_resends",
+              "condition": "eq",
+              "keyValue": "={{ 0 }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slack_status": "failed",
+            "unclear_resends": "={{ 1 }}",
+            "slack_error": "Stopped while sending. Will be sent once more."
+          }
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000c",
+      "name": "Resend once (status: failed)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000d1",
+              "name": "unclear",
+              "value": "={{ !/^Slack error response: \"(?!fatal_error|internal_error)|missing required Oauth Scopes|requires a user token|Need higher Role Level|current Slack plan|too many requests|refused the connection|incorrect host|DNS server returned an error|host is unreachable/i.test(String($json.error?.message || $json.error || 'unknown error')) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000d2",
+              "name": "slack_error",
+              "value": "={{ String($json.error?.message || $json.error || 'unknown error').slice(0, 300) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000d",
+      "name": "Did Slack say no?",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.slack_status }}",
+              "rightValue": "check",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae000e",
+      "name": "Check by hand?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        660
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Find interrupted messages",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get failed messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First retry failed?": {
+      "main": [
+        [
+          {
+            "node": "Email: Slack is still failing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Back in the queue": {
+      "main": [
+        [
+          {
+            "node": "Check by hand?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find interrupted messages": {
+      "main": [
+        [
+          {
+            "node": "Resend once (status: failed)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark for a person to check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark for a person to check": {
+      "main": [
+        [
+          {
+            "node": "Email: check these leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get failed messages": {
+      "main": [
+        [
+          {
+            "node": "Claim it (status: sending)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim it (status: sending)": {
+      "main": [
+        [
+          {
+            "node": "Post in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post in Slack": {
+      "main": [
+        [
+          {
+            "node": "Mark as sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Did Slack say no?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did Slack say no?": {
+      "main": [
+        [
+          {
+            "node": "Back in the queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check by hand?": {
+      "main": [
+        [
+          {
+            "node": "Email: check these leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "First retry failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

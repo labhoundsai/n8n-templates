@@ -1,0 +1,606 @@
+{
+  "name": "Website form lead to HubSpot and Slack with spam trap",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website form lead → HubSpot + Slack (with spam trap)\n\n### How it works\nFor small businesses and agencies that get enquiries from a website form. A form posts name, email, message and source to this webhook. A Code node trims and validates the fields and checks a hidden \"website\" field: people leave it empty, many bots fill it in. Bots get a quiet 200 reply and nothing is saved. Missing or invalid fields get HTTP 400 with a list of errors the form can show. Valid leads are created or updated in HubSpot (matched by email, so repeat enquiries do not create duplicates), every enquiry is added as a note on the contact, the lead is posted in Slack, and the form gets `{ ok: true }`.\n\n### Setup\n1. Create a HubSpot private app (scopes crm.objects.contacts.read and write) and add it in n8n as a HubSpot App Token credential. Select it in both HubSpot nodes.\n2. Create a Slack app with chat:write, chat:write.public and channels:read, and add its bot token as a Slack credential.\n3. In **Set your values**, set the Slack channel and a default source.\n4. Activate, then POST JSON `{\"name\",\"email\",\"message\",\"source\"}` to the production URL. Add an empty hidden `website` field to your form.\n\n### Customization\nAdd fields (company, phone) in the Code node and the HubSpot node, or change the Slack text.",
+        "height": 640,
+        "width": 560,
+        "color": 1
+      },
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        140
+      ],
+      "id": "dd4fd6e8-85cc-4806-bdb7-6f96df992c1f"
+    },
+    {
+      "parameters": {
+        "content": "## Receive and check input\nSet your values once here. The Code node cleans fields, escapes <, > and & for Slack and HubSpot, and flags spam.",
+        "height": 300,
+        "width": 840,
+        "color": 7
+      },
+      "name": "Section: input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        280
+      ],
+      "id": "aa7d47d6-4207-48eb-a64d-25a6c486483e"
+    },
+    {
+      "parameters": {
+        "content": "## Route bots and bad input\nBots get a silent 200. Invalid input gets HTTP 400 with the errors.",
+        "height": 720,
+        "width": 220,
+        "color": 7
+      },
+      "name": "Section: route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        40
+      ],
+      "id": "a52f98b6-ba69-4438-b824-b6e84042d29c"
+    },
+    {
+      "parameters": {
+        "content": "## Save to HubSpot\nRetries 3 times. If HubSpot is still down, the form gets HTTP 503 so the visitor knows to try again, and nothing is lost silently.",
+        "height": 480,
+        "width": 420,
+        "color": 7
+      },
+      "name": "Section: save",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        280
+      ],
+      "id": "31bb2aa1-1921-4925-9ebf-2b46f07691fa"
+    },
+    {
+      "parameters": {
+        "content": "## Notify and reply\nIf Slack fails, the lead is already in HubSpot. The message is saved in the **slack_retry_queue** data table, and the second workflow (Resend failed Slack messages) posts it later. The form still gets ok.",
+        "height": 300,
+        "width": 420,
+        "color": 7
+      },
+      "name": "Section: notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        280
+      ],
+      "id": "cc818051-78a9-49c1-8be6-df6742eab348"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "form-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "90a12456-696d-44a9-a163-0838fc0e35ac",
+      "name": "Form submission (webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "b04d89bb-6fb4-4d41-a3e3-8c1e669512a0"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body || {};\nconst cfg = $('Set your values').first().json;\nconst name = String(b.name || '').trim().slice(0, 100);\nconst email = String(b.email || '').trim().toLowerCase();\nconst message = String(b.message || '').trim().slice(0, 1000);\nconst source = String(b.source || cfg.defaultSource || 'website-form').trim().slice(0, 50);\n// Honeypot: \"website\" is a hidden form field. People leave it empty; many bots fill it.\nconst spam = String(b.website || '').trim() !== '';\nconst emailOk = /^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]{2,}$/.test(email);\nconst errors = [];\nif (!name) errors.push('name is required');\nif (!emailOk) errors.push('a valid email is required');\nif (!message) errors.push('message is required');\n// Escape <, > and & so form text cannot trigger @channel or fake links in Slack, or add HTML to the CRM note.\nconst esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst slack = `New lead: ${esc(name)} (${esc(email)}) via ${esc(source)}: ${esc(message.slice(0, 200))}`;\nconst note = `Website enquiry via ${esc(source)}:<br>${esc(message).replace(/\\n/g, '<br>')}`;\nreturn [{ json: { spam, valid: errors.length === 0, errors, lead: { name, email, message, source, received_at: new Date().toISOString() }, slack, note } }];"
+      },
+      "id": "ad836fc7-2f8a-4af0-981f-b975459f6bbd",
+      "name": "Validate and clean",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9cdb14fb-4d68-4570-adbb-a7acdbe250b0",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ffa6e569-c699-4c27-b8b7-1d308eec34a3",
+      "name": "All fields valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.lead.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.lead.name }}",
+          "message": "={{ $json.lead.message }}"
+        }
+      },
+      "id": "67e0a279-ac9e-48d3-a43c-f3c37d90002d",
+      "name": "Create or update HubSpot contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Set your values').first().json.slackChannel }}"
+        },
+        "text": "={{ $('Validate and clean').item.json.slack + ($('Set your values').first().json.hubspotPortalId ? ' | <https://app.hubspot.com/contacts/' + $('Set your values').first().json.hubspotPortalId + '/record/0-1/' + $('Create or update HubSpot contact').first().json.vid + '|Open contact in HubSpot>' : ' | HubSpot contact ID ' + $('Create or update HubSpot contact').first().json.vid) }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "93514992-025d-4acd-8ba8-1046178f66eb",
+      "name": "Post lead in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1560,
+        400
+      ],
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, crm_id: $('Create or update HubSpot contact').first().json.vid } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "4aee2933-7cc0-46f6-ade3-d62334d0dd4f",
+      "name": "Reply: saved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, errors: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "826fe5b2-eb10-44bc-91f2-337430afe27e",
+      "name": "Reply: fix these fields",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3e53193-bf8f-4d00-bb4a-b4793de2cc5c",
+              "leftValue": "={{ $json.spam }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "74829def-958b-4246-9c20-ca6d44def8ff",
+      "name": "Spam trap filled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "860865b5-1a7d-4074-affa-f9fe2fb7eaeb",
+      "name": "Reply to bot (silently ignore)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { hs_timestamp: $('Validate and clean').item.json.lead.received_at, hs_note_body: $('Validate and clean').item.json.note }, associations: [{ to: { id: $json.vid }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }] }) }}",
+        "options": {}
+      },
+      "id": "0fea5c09-9617-4fc5-b55b-f529b1dd95e4",
+      "name": "Add enquiry as HubSpot note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5fe8afde-ce97-4cf0-8d2a-846ab2f5d385",
+              "name": "slackChannel",
+              "value": "#new-leads",
+              "type": "string"
+            },
+            {
+              "id": "ffe57dd8-73f2-4751-b0a9-9f20b0f535c9",
+              "name": "defaultSource",
+              "value": "website-form",
+              "type": "string"
+            },
+            {
+              "id": "b1d1b0a2-6f0c-4c56-9f0e-3a0f6f3c1a01",
+              "name": "hubspotPortalId",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Set your values",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "74f5babe-620c-4cae-b7d2-f08e7b4047c1",
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, errors: ['We could not save your message. Please try again in a few minutes.'] } }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "name": "Respond CRM unavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "id": "7d125e97-6aec-4865-b82b-a7da63d05052",
+      "position": [
+        1340,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "slack_retry_queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "hubspot_contact_id": "={{ String($('Create or update HubSpot contact').first().json.vid) }}",
+            "slack_text": "={{ $('Validate and clean').item.json.slack + ($('Set your values').first().json.hubspotPortalId ? ' | <https://app.hubspot.com/contacts/' + $('Set your values').first().json.hubspotPortalId + '/record/0-1/' + $('Create or update HubSpot contact').first().json.vid + '|Open contact in HubSpot>' : ' | HubSpot contact ID ' + $('Create or update HubSpot contact').first().json.vid) }}",
+            "slack_status": "failed",
+            "slack_error": "={{ $json.slack_error }}",
+            "attempts": "={{ 0 }}",
+            "unclear_resends": "={{ $json.unclear ? 1 : 0 }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "c2e7c1b4-1d52-4b7e-8f55-0a5b7c9d1e02",
+      "name": "Save failed Slack message for retry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        560
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "you@example.com",
+        "subject": "Website lead: Slack message failed and was not saved",
+        "emailFormat": "text",
+        "text": "=A website lead is in HubSpot, but its Slack message failed and could not be saved for a retry. Nobody will be told in Slack.\n\nName: {{ $('Validate and clean').first().json.lead.name }}\nEmail: {{ $('Validate and clean').first().json.lead.email }}\nHubSpot contact ID: {{ $('Create or update HubSpot contact').first().json.vid }}\n\nCheck that the slack_retry_queue data table exists.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e4a9b1d6-3f74-4d9a-8b77-2c7d9ebf0001",
+      "name": "Email: message not saved",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2220,
+        640
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae00101",
+              "name": "unclear",
+              "value": "={{ !/^Slack error response: \"(?!fatal_error|internal_error)|missing required Oauth Scopes|requires a user token|Need higher Role Level|current Slack plan|too many requests|refused the connection|incorrect host|DNS server returned an error|host is unreachable/i.test(String($json.error?.message || $json.error || 'unknown error')) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae00102",
+              "name": "slack_error",
+              "value": "={{ String($json.error?.message || $json.error || 'unknown error').slice(0, 300) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d3f8a0c5-2e63-4c8f-9a66-1b6c8dae0010",
+      "name": "Did Slack say no?",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1780,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Form submission (webhook)": {
+      "main": [
+        [
+          {
+            "node": "Set your values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and clean": {
+      "main": [
+        [
+          {
+            "node": "Spam trap filled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All fields valid?": {
+      "main": [
+        [
+          {
+            "node": "Create or update HubSpot contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: fix these fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update HubSpot contact": {
+      "main": [
+        [
+          {
+            "node": "Add enquiry as HubSpot note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond CRM unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post lead in Slack": {
+      "main": [
+        [
+          {
+            "node": "Reply: saved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Did Slack say no?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spam trap filled?": {
+      "main": [
+        [
+          {
+            "node": "Reply to bot (silently ignore)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All fields valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add enquiry as HubSpot note": {
+      "main": [
+        [
+          {
+            "node": "Post lead in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set your values": {
+      "main": [
+        [
+          {
+            "node": "Validate and clean",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save failed Slack message for retry": {
+      "main": [
+        [
+          {
+            "node": "Reply: saved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: message not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: message not saved": {
+      "main": [
+        [
+          {
+            "node": "Reply: saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did Slack say no?": {
+      "main": [
+        [
+          {
+            "node": "Save failed Slack message for retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
